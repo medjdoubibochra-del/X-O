@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>لعبة إكس أو</title>
+<style>
+:root{--bg:#eef3f7;--panel:#ffffff;--ink:#14213d;--muted:#5b6b82;--line:#c9d6e3;--x:#2b4acb;--o:#e08a00;--win:#d9f2e4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1724;--panel:#182335;--ink:#eaf0f8;--muted:#9aaac0;--line:#2c3c55;--x:#7f9bff;--o:#ffb43b;--win:#1d4a38;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1724;--panel:#182335;--ink:#eaf0f8;--muted:#9aaac0;--line:#2c3c55;--x:#7f9bff;--o:#ffb43b;--win:#1d4a38;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Noto Naskh Arabic",Tahoma,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:420px;padding:24px 18px 32px;text-align:center}
+h1{font-size:2rem;margin:8px 0 14px;font-weight:800}
+.modes{display:flex;gap:8px;justify-content:center;margin-bottom:16px}
+.modes button{flex:1;padding:10px;border:2px solid var(--line);background:var(--panel);color:var(--ink);border-radius:12px;font:inherit;font-size:.95rem;cursor:pointer}
+.modes button[aria-pressed="true"]{border-color:var(--x);font-weight:700}
+.score{display:flex;gap:8px;margin-bottom:14px}
+.score div{flex:1;background:var(--panel);border-radius:12px;padding:8px;border:2px solid transparent}
+.score div.turn{border-color:currentColor}
+.score b{display:block;font-size:1.5rem}
+.sx{color:var(--x)}.so{color:var(--o)}.sd{color:var(--muted)}
+#status{min-height:1.6em;font-weight:700;margin-bottom:12px}
+#board{direction:ltr;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;background:var(--line);padding:8px;border-radius:18px}
+.cell{aspect-ratio:1;border:0;border-radius:12px;background:var(--panel);font-size:3.4rem;font-weight:800;cursor:pointer;color:var(--ink);font-family:inherit;transition:transform .12s}
+.cell:not(:disabled):hover{transform:scale(1.04)}
+.cell:focus-visible,.modes button:focus-visible,#reset:focus-visible{outline:3px solid var(--x);outline-offset:2px}
+.cell.X{color:var(--x)}.cell.O{color:var(--o)}
+.cell.win{background:var(--win)}
+#reset{margin-top:18px;padding:12px 28px;border:0;border-radius:12px;background:var(--x);color:#fff;font:inherit;font-weight:700;font-size:1rem;cursor:pointer}
+:root[data-theme="dark"] #reset,:root:not([data-theme="light"]) #reset{color:#0f1724}
+@media (prefers-color-scheme:light){#reset{color:#fff!important}}
+@media (prefers-reduced-motion:reduce){.cell{transition:none}}
+</style>
+</head>
+<body>
+<main>
+  <h1>إكس أو</h1>
+  <div class="modes" role="group" aria-label="وضع اللعب">
+    <button id="m2" aria-pressed="false">لاعبان</button>
+    <button id="m1" aria-pressed="true">ضد الكمبيوتر</button>
+  </div>
+  <div class="score">
+    <div id="tx" class="sx"><span>X</span><b id="cx">0</b></div>
+    <div class="sd"><span>تعادل</span><b id="cd">0</b></div>
+    <div id="to" class="so"><span>O</span><b id="co">0</b></div>
+  </div>
+  <div id="status" aria-live="polite"></div>
+  <div id="board"></div>
+  <button id="reset">جولة جديدة</button>
+</main>
+<script>
+const L=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+let b,turn,over,vsCpu=true,sc={X:0,O:0,D:0};
+const boardEl=document.getElementById('board'),st=document.getElementById('status');
+const cells=[...Array(9)].map((_,i)=>{const c=document.createElement('button');c.className='cell';c.setAttribute('aria-label','خانة '+(i+1));c.onclick=()=>play(i);boardEl.appendChild(c);return c});
+function winner(a){for(const l of L)if(a[l[0]]&&a[l[0]]===a[l[1]]&&a[l[1]]===a[l[2]])return l;return null}
+function reset(){b=Array(9).fill('');turn='X';over=false;cells.forEach(c=>{c.textContent='';c.className='cell';c.disabled=false});render()}
+function render(){
+  document.getElementById('cx').textContent=sc.X;document.getElementById('co').textContent=sc.O;document.getElementById('cd').textContent=sc.D;
+  document.getElementById('tx').classList.toggle('turn',!over&&turn==='X');
+  document.getElementById('to').classList.toggle('turn',!over&&turn==='O');
+  if(!over)st.textContent=(vsCpu&&turn==='O')?'الكمبيوتر يفكر...':'دور اللاعب '+turn;
+}
+function play(i){
+  if(over||b[i]||(vsCpu&&turn==='O'))return;
+  move(i);
+  if(!over&&vsCpu)setTimeout(()=>{if(!over)move(best())},450);
+}
+function move(i){
+  b[i]=turn;cells[i].textContent=turn;cells[i].classList.add(turn);cells[i].disabled=true;
+  const w=winner(b);
+  if(w){over=true;sc[turn]++;w.forEach(k=>cells[k].classList.add('win'));st.textContent='فاز اللاعب '+turn+'!';cells.forEach(c=>c.disabled=true)}
+  else if(b.every(Boolean)){over=true;sc.D++;st.textContent='تعادل!'}
+  else turn=turn==='X'?'O':'X';
+  render();
+}
+function mm(a,t,d){
+  const w=winner(a);if(w)return a[w[0]]==='O'?10-d:d-10;
+  if(a.every(Boolean))return 0;
+  let r=t==='O'?-99:99;
+  for(let i=0;i<9;i++)if(!a[i]){a[i]=t;const s=mm(a,t==='O'?'X':'O',d+1);a[i]='';r=t==='O'?Math.max(r,s):Math.min(r,s)}
+  return r;
+}
+function best(){
+  const e=b.map((v,i)=>v?-1:i).filter(i=>i>=0);
+  if(Math.random()<0.2)return e[Math.floor(Math.random()*e.length)];
+  let bi=e[0],bs=-99;
+  for(const i of e){b[i]='O';const s=mm(b,'X',1);b[i]='';if(s>bs){bs=s;bi=i}}
+  return bi;
+}
+function mode(v){vsCpu=v;document.getElementById('m1').setAttribute('aria-pressed',v);document.getElementById('m2').setAttribute('aria-pressed',!v);sc={X:0,O:0,D:0};reset()}
+document.getElementById('m1').onclick=()=>mode(true);
+document.getElementById('m2').onclick=()=>mode(false);
+document.getElementById('reset').onclick=reset;
+reset();
+</script>
+</body>
+</html>
